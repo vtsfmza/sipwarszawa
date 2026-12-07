@@ -32,6 +32,9 @@ body.kiosk #board{border-radius:0}
   <header><h1>SIP Tablica boczna</h1> <span class="sub">Matryca LED 192×24: numer linii, cel i przewijana trasa (ulice). Czcionki z arkuszy 9×8 i 24×12.</span></header>
   <div id="controls">
     <label><input type="checkbox" id="link" checked> Połącz z SIP</label>
+    <label>Własna linia <select id="own"></select></label>
+    <button id="ownSave" title="Zapisuje linię, cel i trasę z pól poniżej na liście własnych linii">Zapisz jako własną</button>
+    <button id="ownDel">Usuń</button>
     <label>Linia <input type="text" id="line" autocomplete="off"></label>
     <label>Cel <input type="text" id="dest" autocomplete="off"></label>
     <label>Trasa (ulice, po przecinku) <input type="text" id="route" autocomplete="off"></label>
@@ -187,6 +190,44 @@ function apply(){
   $("st").textContent = st;
 }
 
+// ---------- własne linie (zapisane w przeglądarce) ----------
+var OWN_KEY = "sip_boczny_own", OWN_SEL = "sip_boczny_own_sel";
+function ownLoad(){ try { var a = JSON.parse(localStorage.getItem(OWN_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function ownStore(a){ try { localStorage.setItem(OWN_KEY, JSON.stringify(a)); } catch(e){} }
+function ownFill(selIdx){
+  var a = ownLoad(), el = $("own"); el.innerHTML = "";
+  var o0 = document.createElement("option"); o0.value = ""; o0.textContent = a.length ? "— wybierz —" : "— brak zapisanych —"; el.appendChild(o0);
+  a.forEach(function(it, i){ var o = document.createElement("option"); o.value = String(i); o.textContent = it.line + " → " + (it.dest || "?"); el.appendChild(o); });
+  el.value = selIdx == null ? "" : String(selIdx);
+  $("ownDel").disabled = el.value === "";
+}
+function ownPick(i){
+  var it = ownLoad()[i]; if (!it) return;
+  $("link").checked = false; $("line").value = it.line; $("dest").value = it.dest || ""; $("route").value = it.route || "";
+  try { localStorage.setItem(OWN_SEL, String(i)); } catch(e){}
+  $("ownDel").disabled = false; apply();
+}
+function ownInit(){
+  var a = ownLoad(), want = P.get("own"), idx = -1;
+  if (want) idx = a.findIndex(function(it){ return it.line === want || it.line.toUpperCase() === want.toUpperCase(); });
+  ownFill(idx >= 0 ? idx : null);
+  if (idx >= 0) ownPick(idx);
+  $("own").addEventListener("change", function(){ if ($("own").value === "") { $("ownDel").disabled = true; return; } ownPick(+$("own").value); });
+  $("ownSave").addEventListener("click", function(){
+    var line = $("line").value.trim().toUpperCase();
+    if (!line) { $("st").textContent = "Wpisz numer linii, żeby zapisać własną linię."; return; }
+    var it = { line:line, dest:$("dest").value.trim(), route:$("route").value.trim() }, a2 = ownLoad();
+    var k = a2.findIndex(function(x){ return x.line === it.line && x.dest.toUpperCase() === it.dest.toUpperCase(); });
+    if (k >= 0) a2[k] = it; else { a2.push(it); k = a2.length - 1; }
+    ownStore(a2); $("link").checked = false; ownFill(k); apply();
+    $("st").textContent = "Zapisano własną linię " + line + ". Wybierasz ją z listy albo otwierasz stronę z ?own=" + line + ".";
+  });
+  $("ownDel").addEventListener("click", function(){
+    var i = $("own").value; if (i === "") return;
+    var a2 = ownLoad(); a2.splice(+i, 1); ownStore(a2); ownFill(null);
+    $("st").textContent = "Usunięto własną linię.";
+  });
+}
 function fitKiosk(){}
 function init(){
   if (P.get("kiosk")) document.body.classList.add("kiosk");
@@ -196,6 +237,7 @@ function init(){
   if (P.get("route")) { $("link").checked = false; $("route").value = P.get("route"); }
   if (P.get("speed")) $("spd").value = P.get("speed");
   ["link", "line", "dest", "route"].forEach(function(id){ $(id).addEventListener(id === "link" ? "change" : "input", apply); });
+  ownInit();
   window.addEventListener("storage", function(e){ if (e.key === "sip_state" || e.key === null) apply(); });
   $("full").addEventListener("click", function(){ var el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); });
   document.addEventListener("keydown", function(e){ if (e.key === "f" && !/input|select/i.test(e.target.tagName)) $("full").click(); });

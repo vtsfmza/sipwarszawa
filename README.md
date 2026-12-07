@@ -51,3 +51,6 @@ Oryginalne pliki Frutiger w `Fonts/` mają zepsute kodowanie (symbolowe) i nie z
 - **`sip-podsufitka.html`**: ekran 1280×720 pod sufitem (numer, cel i trasa w ulicach przewijane, pod spodem bieżący przystanek i pasek postępu; w postoju zegar). Bez SIP działa na własnych danych (`?kiosk=1`, `view=clock`, `short=1`).
 
 Ulice pochodzą z `api/geo` (serve.py), więc bez serwera wiersz TRASA jest pusty.
+
+## Tablica boczna: własne linie
+W `sip-boczny.html` pole „Własna linia” pozwala zapisać dowolną linię (numer, cel, trasa z ulic): wpisz dane w polach, kliknij „Zapisz jako własną”, potem wybierasz ją z listy. Lista jest pamiętana w przeglądarce. W trybie kiosku użyj `sip-boczny.html?own=256&kiosk=1`.
