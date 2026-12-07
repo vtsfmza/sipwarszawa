@@ -20,7 +20,7 @@ input[type=text]:disabled{opacity:.65}
 #line{width:72px}#dest{width:200px}#route{width:340px}
 button{background:transparent;cursor:pointer}
 #st{width:100%;color:var(--muted);font-size:12px}
-#board{display:block;width:100%;height:auto;background:#000;border-radius:4px}
+#board{display:block;margin:0 auto;width:100%;height:auto;background:#000;border-radius:4px}
 body.kiosk{background:#000;cursor:none}
 body.kiosk #controls,body.kiosk header{display:none!important}
 body.kiosk .page{max-width:none;padding:0;min-height:100vh;justify-content:center}
@@ -39,6 +39,7 @@ body.kiosk #board{border-radius:0}
     <label>Cel <input type="text" id="dest" autocomplete="off"></label>
     <label>Trasa (ulice, po przecinku) <input type="text" id="route" autocomplete="off"></label>
     <label>Przewijanie <select id="spd"><option value="14">wolno</option><option value="22" selected>normalnie</option><option value="34">szybko</option></select></label>
+    <label>Długość tablicy <select id="wid"><option value="192">pełna (192)</option><option value="184">−1 moduł (184)</option><option value="176">−2 moduły (176)</option><option value="168">−3 moduły (168)</option><option value="160">krótka (160)</option><option value="144">metro (144)</option><option value="128">bardzo krótka (128)</option></select></label>
     <button id="full">Pełny ekran</button>
     <div id="st" role="status" aria-live="polite"></div>
   </div>
@@ -52,8 +53,8 @@ body.kiosk #board{border-radius:0}
 var $ = function(id){ return document.getElementById(id); };
 var P = new URLSearchParams(location.search);
 
-var BW = 192, BH = 24, DOT = 8;                        // kolumny, wiersze, piksele na kropkę
-var NUM_X = 3, NUM_W_MIN = 40, TEXT_GAP = 5;           // numer od kolumny 3; tekst zaczyna się po numerze (min. szerokość jak "256")
+var BW = 192, BW_MAX = 192, BH = 24, DOT = 8;                        // kolumny, wiersze, piksele na kropkę
+var NUM_X = 3, NUM_W_MIN = 40, TEXT_GAP = 6;           // numer od kolumny 3; tekst zaczyna się po numerze (min. szerokość jak "256")
 var GAP_LOOP = 24;                                     // przerwa między powtórzeniami przewijanego tekstu
 var SM = LEDFONT.small.glyphs, BG = LEDFONT.big.glyphs;
 
@@ -118,6 +119,12 @@ function setContent(line, dest, streets){
 
 // ---------- rysowanie ----------
 var cv = $("board"), ctx = cv.getContext("2d"), buf = new Uint8Array(BW * BH), last = null;
+function setWidth(w){
+  w = Math.max(96, Math.min(BW_MAX, Math.round(w / 8) * 8)); BW = w;
+  buf = new Uint8Array(BW * BH); cv.width = BW * DOT; cv.height = BH * DOT;
+  cv.style.width = (BW / BW_MAX * 100) + "%"; last = null;
+  try { $("wid").value = String(w); } catch(e){}
+}
 var onS = document.createElement("canvas"), offS = document.createElement("canvas");
 onS.width = onS.height = offS.width = offS.height = DOT;
 (function(){
@@ -236,6 +243,9 @@ function init(){
   if (P.get("dest")) { $("link").checked = false; $("dest").value = P.get("dest"); }
   if (P.get("route")) { $("link").checked = false; $("route").value = P.get("route"); }
   if (P.get("speed")) $("spd").value = P.get("speed");
+  var w0 = P.get("w"); try { if (!w0) w0 = localStorage.getItem("sip_boczny_w"); } catch(e){}
+  if (w0) setWidth(+w0);
+  $("wid").addEventListener("change", function(){ setWidth(+$("wid").value); try { localStorage.setItem("sip_boczny_w", String(BW)); } catch(e){} });
   ["link", "line", "dest", "route"].forEach(function(id){ $(id).addEventListener(id === "link" ? "change" : "input", apply); });
   ownInit();
   window.addEventListener("storage", function(e){ if (e.key === "sip_state" || e.key === null) apply(); });
