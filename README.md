@@ -54,3 +54,9 @@ Ulice pochodzą z `api/geo` (serve.py), więc bez serwera wiersz TRASA jest pust
 
 ## Tablica boczna: własne linie
 W `sip-boczny.html` pole „Własna linia” pozwala zapisać dowolną linię (numer, cel, trasa z ulic): wpisz dane w polach, kliknij „Zapisz jako własną”, potem wybierasz ją z listy. Lista jest pamiętana w przeglądarce. W trybie kiosku użyj `sip-boczny.html?own=256&kiosk=1`.
+
+## Tablica czołowa i piktogram (sip-boczny.html)
+W `sip-boczny.html` pole **Rodzaj** przełącza między tablicą boczną a **czołową** (numer, cel w 1. wierszu, dolny wiersz np. `TRASA ZMIENIONA`, piktogram po prawej).
+Pole **Piktogram**: `M` (metro), `S` (SKM), strzałka →, albo brak. Adres: `sip-boczny.html?mode=front&line=117&dest=Muzeum Narodowe&route=Trasa zmieniona&pic=M`.
+Rodzaj i piktogram zapisują się razem z własną linią. Długość tablicy: pole „Długość tablicy” albo `?w=144`.
+Czcionki LED: `led-font.js` (generowany przez `tools/build_led_font.py`), arkusze źródłowe w `Fonts/led/`, czcionki Frutiger/Open Sans w `Fonts/` i `Fonts/pl/`.

@@ -29,15 +29,17 @@ body.kiosk #board{border-radius:0}
 </head>
 <body>
 <div class="page">
-  <header><h1>SIP Tablica boczna</h1> <span class="sub">Matryca LED 192×24: numer linii, cel i przewijana trasa (ulice). Czcionki z arkuszy 9×8 i 24×12.</span></header>
+  <header><h1>SIP Tablica boczna</h1> <span class="sub">Matryca LED 192×24: tablica boczna (numer, cel, przewijana trasa) albo czołowa (numer, dwa wiersze, piktogram M). Czcionki z arkuszy 9×8 i 24×12.</span></header>
   <div id="controls">
     <label><input type="checkbox" id="link" checked> Połącz z SIP</label>
     <label>Własna linia <select id="own"></select></label>
     <button id="ownSave" title="Zapisuje linię, cel i trasę z pól poniżej na liście własnych linii">Zapisz jako własną</button>
     <button id="ownDel">Usuń</button>
+    <label>Rodzaj <select id="mode"><option value="side">boczna (numer, cel, TRASA)</option><option value="front">czołowa (numer, 2 wiersze, piktogram)</option></select></label>
+    <label>Piktogram <select id="pic"><option value="">brak</option><option value="M">M – metro</option><option value="S">S – SKM</option><option value="A">strzałka →</option></select></label>
     <label>Linia <input type="text" id="line" autocomplete="off"></label>
     <label>Cel <input type="text" id="dest" autocomplete="off"></label>
-    <label>Trasa (ulice, po przecinku) <input type="text" id="route" autocomplete="off"></label>
+    <label><span id="routeLbl">Trasa (ulice, po przecinku)</span> <input type="text" id="route" autocomplete="off"></label>
     <label>Przewijanie <select id="spd"><option value="14">wolno</option><option value="22" selected>normalnie</option><option value="34">szybko</option></select></label>
     <label>Długość tablicy <select id="wid"><option value="192">pełna (192)</option><option value="184">−1 moduł (184)</option><option value="176">−2 moduły (176)</option><option value="168">−3 moduły (168)</option><option value="160">krótka (160)</option><option value="144">metro (144)</option><option value="128">bardzo krótka (128)</option></select></label>
     <button id="full">Pełny ekran</button>
@@ -95,6 +97,22 @@ function bitmap(text, set, h, gap, spaceW){
   });
   return { w:w, h:h, px:px };
 }
+// piktogramy 16x16 (jasny kwadrat z zgaszonym znakiem, jak na tablicach czołowych)
+function picBox(art, ax, ay){
+  var w = 16, px = new Uint8Array(w * w), x, y;
+  for (y = 0; y < w; y++) for (x = 0; x < w; x++) {
+    var corner = (x < 2 && y < 2 && x + y < 2) || (x > 13 && y < 2 && (15 - x) + y < 2) || (x < 2 && y > 13 && x + (15 - y) < 2) || (x > 13 && y > 13 && (15 - x) + (15 - y) < 2);
+    px[y * w + x] = corner ? 0 : 1;
+  }
+  art.forEach(function(row, r){ for (var c = 0; c < row.length; c++) if (row.charAt(c) === "X") px[(ay + r) * w + ax + c] = 0; });
+  return { w:w, h:w, px:px };
+}
+var PIC_ART = {
+  M: [2, 4, ["XX........XX","XXX......XXX","X.XX....XX.X","X..XX..XX..X","X...XXXX...X","X....XX....X","X..........X","X..........X"]],
+  S: [4, 3, [".XXXXXX.","XX....XX","XX......","XXX.....",".XXXXX..",".....XXX","......XX","XX....XX",".XXXXXX."]],
+  A: [2, 3, [".......X....",".......XX...",".......XXX..","XXXXXXXXXXX.","XXXXXXXXXXXX","XXXXXXXXXXX.",".......XXX..",".......XX...",".......X...."]]
+};
+function pictogram(k){ var a = PIC_ART[k]; return a ? picBox(a[2], a[0], a[1]) : null; }
 function small(text){ return bitmap(text, SM, 12, 1, 4); }
 function big(text){ return bitmap(text, BG, 24, 2, 8); }
 
@@ -102,17 +120,19 @@ function big(text){ return bitmap(text, BG, 24, 2, 8); }
 function abbr(n){
   return String(n).replace(/^\s*ulica\s+/i, "").replace(/^(Aleja|Aleje)\s+/i, "Al. ").replace(/^Plac\s+/i, "Pl. ");
 }
-var C = { num:null, dest:null, route:null, textX:0, key:"", t0:0 };
+var C = { num:null, dest:null, route:null, textX:0, key:"", t0:0, front:false, pic:null, line2:null };
 
-function setContent(line, dest, streets){
-  var key = [line, dest, streets.join("|")].join("¦");
+function setContent(line, dest, streets, line2){
+  var front = $("mode").value === "front", pk = $("pic").value;
+  var key = [line, dest, streets.join("|"), front ? "F" : "S", pk, line2 || ""].join("¦");
   if (key === C.key) return;
   C.key = key; C.t0 = performance.now();
   var ln = String(line || "").toUpperCase().trim();
   C.num = big(ln);
-  C.textX = NUM_X + Math.max(NUM_W_MIN, C.num.w) + TEXT_GAP;
+  C.textX = NUM_X + (front ? C.num.w : Math.max(NUM_W_MIN, C.num.w)) + (front ? 4 : TEXT_GAP);
+  C.front = front; C.pic = pictogram(pk); C.line2 = front && line2 ? small(String(line2).toUpperCase()) : null;
   C.dest = small(String(dest || "").toUpperCase());
-  var tr = streets.length ? "TRASA: " + streets.map(abbr).join("-") : "";
+  var tr = !front && streets.length ? "TRASA: " + streets.map(abbr).join("-") : "";
   C.route = tr ? small(tr.toUpperCase()) : null;
   last = null;
 }
@@ -157,15 +177,27 @@ function blitScroll(bm, y0, x0, x1, now, speed){
   return s.sh;
 }
 
+function blitFront(bm, y0, x0, x1, now, speed){            // czołowa: krótki tekst wyśrodkowany, długi przewija się
+  var aw = x1 - x0;
+  if (bm.w <= aw) { blit(bm, x0 + ((aw - bm.w) >> 1), y0, x0, x1, 0); return 0; }
+  return blitScroll(bm, y0, x0, x1, now, speed);
+}
 function frame(now){
   requestAnimationFrame(frame);
   var speed = parseFloat($("spd").value) || 22, sig;
   buf.fill(0);
   if (C.num) {
     blit(C.num, NUM_X, 0, 0, BW, 0);
-    var x0 = C.textX, x1 = BW;
-    var a = blitScroll(C.dest, 0, x0, x1, now, speed);
-    var b = C.route ? blitScroll(C.route, 12, x0, x1, now, speed) : 0;
+    var x0 = C.textX, x1 = BW, a, b = 0;
+    if (C.front) {
+      if (C.pic) { x1 = BW - 2 - C.pic.w; blit(C.pic, x1, 4, 0, BW, 0); x1 -= 3; }
+      var y1 = C.line2 ? 0 : 6;
+      a = blitFront(C.dest, y1, x0, x1, now, speed);
+      if (C.line2) b = blitFront(C.line2, 12, x0, x1, now, speed);
+    } else {
+      a = blitScroll(C.dest, 0, x0, x1, now, speed);
+      if (C.route) b = blitScroll(C.route, 12, x0, x1, now, speed);
+    }
     sig = C.key + a + "," + b;
   } else sig = "-";
   if (sig === last) return;
@@ -183,8 +215,10 @@ function splitRoute(t){ return String(t || "").split(/[,;]/).map(function(x){ re
 function apply(){
   var linked = $("link").checked;
   ["line", "dest", "route"].forEach(function(id){ $(id).disabled = linked; });
+  var fr = $("mode").value === "front";
+  $("routeLbl").textContent = fr ? "Dolny wiersz (np. TRASA ZMIENIONA)" : "Trasa (ulice, po przecinku)";
   if (!linked) {
-    setContent($("line").value, $("dest").value, splitRoute($("route").value));
+    setContent($("line").value, $("dest").value, fr ? [] : splitRoute($("route").value), fr ? $("route").value : "");
     $("st").textContent = "Tryb ręczny: wpisz linię, cel i ulice (rozdzielone przecinkami).";
     return;
   }
@@ -192,8 +226,8 @@ function apply(){
   if (!s) { s = DEMO; st = "Brak danych z SIP: pokazuję przykład. Otwórz sip-autobus.html (z serve.py) w tej samej przeglądarce i uruchom linię."; }
   else if (s.standby) { $("line").value = $("dest").value = $("route").value = ""; C.num = null; C.key = ""; last = null; $("st").textContent = "Połączono z SIP: brak uruchomionej linii (tablica zgaszona)."; return; }
   else st = "Połączono z SIP: linia " + s.line + ((s.streets && s.streets.length) ? "." : ". Ulice jeszcze się wczytują albo serwer ich nie ma (api/geo), więc trasa jest pusta.");
-  $("line").value = s.line; $("dest").value = s.dest; $("route").value = (s.streets || []).join(", ");
-  setContent(s.line, s.dest, s.streets || []);
+  $("line").value = s.line; $("dest").value = s.dest; $("route").value = fr ? "" : (s.streets || []).join(", ");
+  setContent(s.line, s.dest, s.streets || [], "");
   $("st").textContent = st;
 }
 
@@ -211,6 +245,7 @@ function ownFill(selIdx){
 function ownPick(i){
   var it = ownLoad()[i]; if (!it) return;
   $("link").checked = false; $("line").value = it.line; $("dest").value = it.dest || ""; $("route").value = it.route || "";
+  $("mode").value = it.mode || "side"; $("pic").value = it.pic || "";
   try { localStorage.setItem(OWN_SEL, String(i)); } catch(e){}
   $("ownDel").disabled = false; apply();
 }
@@ -223,7 +258,7 @@ function ownInit(){
   $("ownSave").addEventListener("click", function(){
     var line = $("line").value.trim().toUpperCase();
     if (!line) { $("st").textContent = "Wpisz numer linii, żeby zapisać własną linię."; return; }
-    var it = { line:line, dest:$("dest").value.trim(), route:$("route").value.trim() }, a2 = ownLoad();
+    var it = { line:line, dest:$("dest").value.trim(), route:$("route").value.trim(), mode:$("mode").value, pic:$("pic").value }, a2 = ownLoad();
     var k = a2.findIndex(function(x){ return x.line === it.line && x.dest.toUpperCase() === it.dest.toUpperCase(); });
     if (k >= 0) a2[k] = it; else { a2.push(it); k = a2.length - 1; }
     ownStore(a2); $("link").checked = false; ownFill(k); apply();
@@ -246,7 +281,10 @@ function init(){
   var w0 = P.get("w"); try { if (!w0) w0 = localStorage.getItem("sip_boczny_w"); } catch(e){}
   if (w0) setWidth(+w0);
   $("wid").addEventListener("change", function(){ setWidth(+$("wid").value); try { localStorage.setItem("sip_boczny_w", String(BW)); } catch(e){} });
+  if (P.get("mode")) $("mode").value = P.get("mode") === "front" ? "front" : "side";
+  if (P.get("pic") != null) $("pic").value = P.get("pic").toUpperCase();
   ["link", "line", "dest", "route"].forEach(function(id){ $(id).addEventListener(id === "link" ? "change" : "input", apply); });
+  ["mode", "pic"].forEach(function(id){ $(id).addEventListener("change", apply); });
   ownInit();
   window.addEventListener("storage", function(e){ if (e.key === "sip_state" || e.key === null) apply(); });
   $("full").addEventListener("click", function(){ var el = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); });
