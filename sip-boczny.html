@@ -36,7 +36,7 @@ body.kiosk #board{border-radius:0}
     <button id="ownSave" title="Zapisuje linię, cel i trasę z pól poniżej na liście własnych linii">Zapisz jako własną</button>
     <button id="ownDel">Usuń</button>
     <label>Rodzaj <select id="mode"><option value="side">boczna (numer, cel, TRASA)</option><option value="front">czołowa (numer, 2 wiersze, piktogram)</option></select></label>
-    <label>Piktogram <select id="pic"><option value="">brak</option><option value="M">M – metro</option><option value="S">S – SKM</option><option value="A">strzałka →</option></select></label>
+    <label>Piktogram <select id="pic"><option value="">brak</option><option value="M">M – metro</option><option value="B">autobus</option><option value="K">kolej / SKM</option><option value="L">lotnisko</option><option value="Z">zmiana trasy</option><option value="R">ramka</option></select></label>
     <label>Linia <input type="text" id="line" autocomplete="off"></label>
     <label>Cel <input type="text" id="dest" autocomplete="off"></label>
     <label><span id="routeLbl">Trasa (ulice, po przecinku)</span> <input type="text" id="route" autocomplete="off"></label>
@@ -49,6 +49,7 @@ body.kiosk #board{border-radius:0}
 </div>
 
 <script src="led-font.js"></script>
+<script src="led-picto.js"></script>
 <script>
 (function(){
 "use strict";
@@ -97,22 +98,13 @@ function bitmap(text, set, h, gap, spaceW){
   });
   return { w:w, h:h, px:px };
 }
-// piktogramy 16x16 (jasny kwadrat z zgaszonym znakiem, jak na tablicach czołowych)
-function picBox(art, ax, ay){
-  var w = 16, px = new Uint8Array(w * w), x, y;
-  for (y = 0; y < w; y++) for (x = 0; x < w; x++) {
-    var corner = (x < 2 && y < 2 && x + y < 2) || (x > 13 && y < 2 && (15 - x) + y < 2) || (x < 2 && y > 13 && x + (15 - y) < 2) || (x > 13 && y > 13 && (15 - x) + (15 - y) < 2);
-    px[y * w + x] = corner ? 0 : 1;
-  }
-  art.forEach(function(row, r){ for (var c = 0; c < row.length; c++) if (row.charAt(c) === "X") px[(ay + r) * w + ax + c] = 0; });
-  return { w:w, h:w, px:px };
+// piktogramy z arkusza (led-picto.js): 1 piksel = 1 kropka, wysokość 24
+function pictogram(k){
+  var g = (typeof LEDPICTO !== "undefined") ? LEDPICTO[k] : null; if (!g) return null;
+  var px = new Uint8Array(g.w * g.h);
+  g.rows.forEach(function(row, r){ for (var c = 0; c < g.w; c++) if (row.charAt(c) === "#") px[r * g.w + c] = 1; });
+  return { w:g.w, h:g.h, px:px };
 }
-var PIC_ART = {
-  M: [2, 4, ["XX........XX","XXX......XXX","X.XX....XX.X","X..XX..XX..X","X...XXXX...X","X....XX....X","X..........X","X..........X"]],
-  S: [4, 3, [".XXXXXX.","XX....XX","XX......","XXX.....",".XXXXX..",".....XXX","......XX","XX....XX",".XXXXXX."]],
-  A: [2, 3, [".......X....",".......XX...",".......XXX..","XXXXXXXXXXX.","XXXXXXXXXXXX","XXXXXXXXXXX.",".......XXX..",".......XX...",".......X...."]]
-};
-function pictogram(k){ var a = PIC_ART[k]; return a ? picBox(a[2], a[0], a[1]) : null; }
 function small(text){ return bitmap(text, SM, 12, 1, 4); }
 function big(text){ return bitmap(text, BG, 24, 2, 8); }
 
@@ -190,7 +182,7 @@ function frame(now){
     blit(C.num, NUM_X, 0, 0, BW, 0);
     var x0 = C.textX, x1 = BW, a, b = 0;
     if (C.front) {
-      if (C.pic) { x1 = BW - 2 - C.pic.w; blit(C.pic, x1, 4, 0, BW, 0); x1 -= 3; }
+      if (C.pic) { x1 = BW - 1 - C.pic.w; blit(C.pic, x1, 0, 0, BW, 0); x1 -= 3; }
       var y1 = C.line2 ? 0 : 6;
       a = blitFront(C.dest, y1, x0, x1, now, speed);
       if (C.line2) b = blitFront(C.line2, 12, x0, x1, now, speed);

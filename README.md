@@ -57,6 +57,6 @@ W `sip-boczny.html` pole „Własna linia” pozwala zapisać dowolną linię (n
 
 ## Tablica czołowa i piktogram (sip-boczny.html)
 W `sip-boczny.html` pole **Rodzaj** przełącza między tablicą boczną a **czołową** (numer, cel w 1. wierszu, dolny wiersz np. `TRASA ZMIENIONA`, piktogram po prawej).
-Pole **Piktogram**: `M` (metro), `S` (SKM), strzałka →, albo brak. Adres: `sip-boczny.html?mode=front&line=117&dest=Muzeum Narodowe&route=Trasa zmieniona&pic=M`.
+Pole **Piktogram** (z arkusza `Fonts/led/piktogramy_24.jpg`, generowane `tools/build_pictos.py` do `led-picto.js`): `M` metro, `B` autobus, `K` kolej/SKM, `L` lotnisko, `Z` zmiana trasy, `R` ramka albo brak. Adres: `sip-boczny.html?mode=front&line=117&dest=Muzeum Narodowe&route=Trasa zmieniona&pic=M`.
 Rodzaj i piktogram zapisują się razem z własną linią. Długość tablicy: pole „Długość tablicy” albo `?w=144`.
 Czcionki LED: `led-font.js` (generowany przez `tools/build_led_font.py`), arkusze źródłowe w `Fonts/led/`, czcionki Frutiger/Open Sans w `Fonts/` i `Fonts/pl/`.
