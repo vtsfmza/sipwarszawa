@@ -241,7 +241,12 @@ function ownPick(i){
   try { localStorage.setItem(OWN_SEL, String(i)); } catch(e){}
   $("ownDel").disabled = false; apply();
 }
+// Wbudowane linie: dopisywane do listy własnych, jeśli ich jeszcze nie ma (można je potem edytować i usuwać)
+var OWN_PRESETS = [{ line:"245", dest:"Bródno Podgrodzie", route:"Trasa zmieniona", mode:"front", pic:"Z" }];
 function ownInit(){
+  var a0 = ownLoad(), seeded = false;
+  OWN_PRESETS.forEach(function(p){ if (!a0.some(function(x){ return x.line === p.line && String(x.dest).toUpperCase() === p.dest.toUpperCase(); })) { a0.push(p); seeded = true; } });
+  if (seeded) ownStore(a0);
   var a = ownLoad(), want = P.get("own"), idx = -1;
   if (want) idx = a.findIndex(function(it){ return it.line === want || it.line.toUpperCase() === want.toUpperCase(); });
   ownFill(idx >= 0 ? idx : null);
