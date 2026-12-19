@@ -77,20 +77,17 @@ function scale2(g){                                      // 9x8 -> 2x (gdy duże
   }
   return out;
 }
-// duże litery z akcentem/ogonkiem w stylu arkusza 24x12: litera ściśnięta w pionie + akcent grubości kreski (brak ich w arkuszu)
-// glify: [w, wiersz1..wierszN] gdzie bit (w-1-c) = kolumna c
-var BIGD = {};
-function bigDiacritic(ch, BG){
-  if (BIGD[ch] !== undefined) return BIGD[ch];
-  BIGD[ch] = bigDiacritic0(ch, BG); return BIGD[ch];
-}
-function bigDiacritic0(ch, BG){
-  var MAP = { "Ó":["O","a"], "Ć":["C","a"], "Ń":["N","a"], "Ś":["S","a"], "Ź":["Z","a"], "Ż":["Z","d"], "Ą":["A","o"], "Ę":["E","o"] };
-  var m = MAP[ch]; if (!m || !BG[m[0]]) return null;
-  var b = BG[m[0]], w = b[0], rows = [], r, c;
-  for (r = 1; r < b.length; r++) { var s = ""; for (c = w - 1; c >= 0; c--) s += (b[r] >> c) & 1 ? "#" : "."; rows.push(s); }
-  var k = m[1] === "o" ? 3 : 4, n = rows.length;                        // k wierszy wolnego miejsca na akcent / ogonek
-  var cand = [], i;
+// Napis z akcentami/ogonkami: WSZYSTKIE litery dostają tę samą skalę (korpus 19 wierszy, u góry 3 na akcent, na dole 2 na ogonek),
+// żeby litery z akcentem nie były mniejsze od pozostałych. Korpus to litera z arkusza 24x12 ściśnięta w pionie (usuwane powtarzające się wiersze).
+var DIAC = { "Ó":["O","a"], "Ć":["C","a"], "Ń":["N","a"], "Ś":["S","a"], "Ź":["Z","a"], "Ż":["Z","d"], "Ą":["A","o"], "Ę":["E","o"] }, DIAC_RE = /[ÓĆŃŚŹŻĄĘ]/;
+var BIGU = {};
+function bigUniform(ch, BG){
+  if (BIGU[ch] !== undefined) return BIGU[ch];
+  var m = DIAC[ch] || [ch, ""], b = BG[m[0]];
+  if (!b) { BIGU[ch] = null; return null; }
+  var w = b[0], rows = [], r, c, i;
+  for (r = 1; r < b.length; r++) { var t = ""; for (c = w - 1; c >= 0; c--) t += (b[r] >> c) & 1 ? "#" : "."; rows.push(t); }
+  var n = rows.length, k = n - 19, cand = [];
   for (i = 4; i < n - 4; i++) if (rows[i] === rows[i - 1]) cand.push(i);
   if (cand.length < k) {                                                // brak powtórzeń: wiersze najmniej różne od sąsiada
     var sc = [];
@@ -101,22 +98,24 @@ function bigDiacritic0(ch, BG){
   }
   var del = {}, step = cand.length / k;
   for (i = 0; i < k; i++) del[cand[Math.min(cand.length - 1, Math.floor(i * step + step / 2))]] = 1;
-  var body = rows.filter(function(_, j){ return !del[j]; }), blank = new Array(w + 1).join("."), top = [], bot = [];
+  var body = rows.filter(function(_, j){ return !del[j]; }), blank = new Array(w + 1).join(".");
   function put(a, x){ return blank.slice(0, x) + a + blank.slice(x + a.length); }
-  if (m[1] === "a") top = [put("###", 7), put("###", 6), put("###", 5), blank];                // akcent ostry (3 wiersze + 1 odstępu)
-  else if (m[1] === "d") top = [put("####", Math.floor((w - 4) / 2)), put("####", Math.floor((w - 4) / 2)), put("####", Math.floor((w - 4) / 2)), blank];
-  else bot = [put("##", w - 4), put("##", w - 5), put("###", w - 5)];                          // ogonek pod prawą nogą
+  var top = [blank, blank, blank], bot = [blank, blank], dx = Math.floor((w - 4) / 2);
+  if (m[1] === "a") top = [put("###", 7), put("###", 5), blank];       // akcent ostry
+  else if (m[1] === "d") top = [put("####", dx), put("####", dx), blank];
+  else if (m[1] === "o") bot = [put("###", w - 4), put("##", w - 4)];     // ogonek pod prawą nogą
   var all = top.concat(body, bot), out = [w];
-  all.forEach(function(s){ var v = 0; for (var q = 0; q < w; q++) v = (v << 1) | (s.charAt(q) === "#" ? 1 : 0); out.push(v); });
-  return out;
+  all.forEach(function(q){ var v = 0; for (var z = 0; z < w; z++) v = (v << 1) | (q.charAt(z) === "#" ? 1 : 0); out.push(v); });
+  BIGU[ch] = out; return out;
 }
+var UNI = false;
 // zwraca {w, h, px:Uint8Array(w*h)}
 function bitmap(text, set, h, gap, spaceW){
   var G = set, parts = [], w = 0;
   for (var i = 0; i < text.length; i++) {
     var ch = text.charAt(i), g;
     if (ch === " ") { parts.push({ sp:spaceW }); w += spaceW + gap; continue; }
-    g = (set === BG && !G[ch]) ? (bigDiacritic(ch, G) || (SM[ch] ? scale2(SM[ch]) : lookup(ch, G))) : lookup(ch, G);
+    g = (set === BG && UNI) ? (bigUniform(ch, G) || lookup(ch, G)) : lookup(ch, G);
     if (!g && set === BG) { var s = lookup(ch, SM); g = s ? scale2(s) : null; }
     if (!g) continue;
     parts.push({ g:g }); w += g[0] + gap;
@@ -139,7 +138,7 @@ function pictogram(k){
   return { w:g.w, h:g.h, px:px };
 }
 function small(text){ return bitmap(text, SM, 12, 1, 4); }
-function big(text){ return bitmap(text, BG, 24, 2, 8); }
+function big(text){ UNI = DIAC_RE.test(text); var b = bitmap(text, BG, 24, 2, 8); UNI = false; return b; }
 
 // ---------- treść ----------
 function abbr(n){
