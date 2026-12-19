@@ -77,13 +77,46 @@ function scale2(g){                                      // 9x8 -> 2x (gdy duże
   }
   return out;
 }
+// duże litery z akcentem/ogonkiem w stylu arkusza 24x12: litera ściśnięta w pionie + akcent grubości kreski (brak ich w arkuszu)
+// glify: [w, wiersz1..wierszN] gdzie bit (w-1-c) = kolumna c
+var BIGD = {};
+function bigDiacritic(ch, BG){
+  if (BIGD[ch] !== undefined) return BIGD[ch];
+  BIGD[ch] = bigDiacritic0(ch, BG); return BIGD[ch];
+}
+function bigDiacritic0(ch, BG){
+  var MAP = { "Ó":["O","a"], "Ć":["C","a"], "Ń":["N","a"], "Ś":["S","a"], "Ź":["Z","a"], "Ż":["Z","d"], "Ą":["A","o"], "Ę":["E","o"] };
+  var m = MAP[ch]; if (!m || !BG[m[0]]) return null;
+  var b = BG[m[0]], w = b[0], rows = [], r, c;
+  for (r = 1; r < b.length; r++) { var s = ""; for (c = w - 1; c >= 0; c--) s += (b[r] >> c) & 1 ? "#" : "."; rows.push(s); }
+  var k = m[1] === "o" ? 3 : 4, n = rows.length;                        // k wierszy wolnego miejsca na akcent / ogonek
+  var cand = [], i;
+  for (i = 4; i < n - 4; i++) if (rows[i] === rows[i - 1]) cand.push(i);
+  if (cand.length < k) {                                                // brak powtórzeń: wiersze najmniej różne od sąsiada
+    var sc = [];
+    for (i = 4; i < n - 4; i++) { if (cand.indexOf(i) >= 0) continue; var d = 0; for (c = 0; c < w; c++) if (rows[i].charAt(c) !== rows[i - 1].charAt(c)) d++; sc.push([d, i]); }
+    sc.sort(function(x, y){ return x[0] - y[0]; });
+    while (cand.length < k && sc.length) cand.push(sc.shift()[1]);
+    cand.sort(function(x, y){ return x - y; });
+  }
+  var del = {}, step = cand.length / k;
+  for (i = 0; i < k; i++) del[cand[Math.min(cand.length - 1, Math.floor(i * step + step / 2))]] = 1;
+  var body = rows.filter(function(_, j){ return !del[j]; }), blank = new Array(w + 1).join("."), top = [], bot = [];
+  function put(a, x){ return blank.slice(0, x) + a + blank.slice(x + a.length); }
+  if (m[1] === "a") top = [put("###", 7), put("###", 6), put("###", 5), blank];                // akcent ostry (3 wiersze + 1 odstępu)
+  else if (m[1] === "d") top = [put("####", Math.floor((w - 4) / 2)), put("####", Math.floor((w - 4) / 2)), put("####", Math.floor((w - 4) / 2)), blank];
+  else bot = [put("##", w - 4), put("##", w - 5), put("###", w - 5)];                          // ogonek pod prawą nogą
+  var all = top.concat(body, bot), out = [w];
+  all.forEach(function(s){ var v = 0; for (var q = 0; q < w; q++) v = (v << 1) | (s.charAt(q) === "#" ? 1 : 0); out.push(v); });
+  return out;
+}
 // zwraca {w, h, px:Uint8Array(w*h)}
 function bitmap(text, set, h, gap, spaceW){
   var G = set, parts = [], w = 0;
   for (var i = 0; i < text.length; i++) {
     var ch = text.charAt(i), g;
     if (ch === " ") { parts.push({ sp:spaceW }); w += spaceW + gap; continue; }
-    g = (set === BG && !G[ch] && SM[ch]) ? scale2(SM[ch]) : lookup(ch, G);
+    g = (set === BG && !G[ch]) ? (bigDiacritic(ch, G) || (SM[ch] ? scale2(SM[ch]) : lookup(ch, G))) : lookup(ch, G);
     if (!g && set === BG) { var s = lookup(ch, SM); g = s ? scale2(s) : null; }
     if (!g) continue;
     parts.push({ g:g }); w += g[0] + gap;
