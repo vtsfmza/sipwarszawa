@@ -77,14 +77,47 @@ function scale2(g){                                      // 9x8 -> 2x (gdy duże
   }
   return out;
 }
+// Polskie litery w dużej czcionce 24x12 (brak ich w arkuszu): litera z arkusza niższa o 3 wiersze + akcent/ogonek, razem 24 wiersze
+var BIGD = {};
+function bigDiacritic(ch, BG){
+  if (BIGD[ch] === undefined) BIGD[ch] = bigDiacritic0(ch, BG);
+  return BIGD[ch];
+}
+// glify: [w, wiersz1..wierszN] gdzie bit (w-1-c) = kolumna c
+function bigDiacritic0(ch, BG){
+  var MAP = { "Ó":["O","a"], "Ć":["C","a"], "Ń":["N","a"], "Ś":["S","a"], "Ź":["Z","a"], "Ż":["Z","d"], "Ą":["A","o"], "Ę":["E","o"] };
+  var m = MAP[ch]; if (!m || !BG[m[0]]) return null;
+  var b = BG[m[0]], w = b[0], rows = [], r, c;
+  for (r = 1; r < b.length; r++) { var s = ""; for (c = w - 1; c >= 0; c--) s += (b[r] >> c) & 1 ? "#" : "."; rows.push(s); }
+  var k = 3, n = rows.length;                        // k wierszy wolnego miejsca na akcent / ogonek
+  var cand = [], i;
+  for (i = 4; i < n - 4; i++) if (rows[i] === rows[i - 1]) cand.push(i);
+  if (cand.length < k) {                                                // brak powtórzeń: wiersze najmniej różne od sąsiada
+    var sc = [];
+    for (i = 4; i < n - 4; i++) { if (cand.indexOf(i) >= 0) continue; var d = 0; for (c = 0; c < w; c++) if (rows[i].charAt(c) !== rows[i - 1].charAt(c)) d++; sc.push([d, i]); }
+    sc.sort(function(x, y){ return x[0] - y[0]; });
+    while (cand.length < k && sc.length) cand.push(sc.shift()[1]);
+    cand.sort(function(x, y){ return x - y; });
+  }
+  var del = {}, step = cand.length / k;
+  for (i = 0; i < k; i++) del[cand[Math.min(cand.length - 1, Math.floor(i * step + step / 2))]] = 1;
+  var body = rows.filter(function(_, j){ return !del[j]; }), blank = new Array(w + 1).join("."), top = [], bot = [];
+  function put(a, x){ return blank.slice(0, x) + a + blank.slice(x + a.length); }
+  if (m[1] === "a") top = [put("###", 7), put("###", 5), blank];                                  // akcent ostry (2 wiersze + 1 odstępu)
+  else if (m[1] === "d") top = [put("###", Math.floor((w - 3) / 2)), put("###", Math.floor((w - 3) / 2)), blank];
+  else bot = [put("##", w - 4), put("##", w - 5), put("###", w - 5)];                          // ogonek pod prawą nogą
+  var all = top.concat(body, bot), out = [w];
+  all.forEach(function(s){ var v = 0; for (var q = 0; q < w; q++) v = (v << 1) | (s.charAt(q) === "#" ? 1 : 0); out.push(v); });
+  return out;
+}
 // zwraca {w, h, px:Uint8Array(w*h)}
-function bitmap(text, set, h, gap, spaceW, up){
+function bitmap(text, set, h, gap, spaceW){
   var G = set, parts = [], w = 0;
   for (var i = 0; i < text.length; i++) {
     var ch = text.charAt(i), g;
     if (ch === " ") { parts.push({ sp:spaceW }); w += spaceW + gap; continue; }
     g = lookup(ch, G);
-    if (g && set === SM && up) g = scale2(g);
+    if (set === BG && !G[ch]) g = bigDiacritic(ch, G) || g;
     if (!g && set === BG) { var s = lookup(ch, SM); g = s ? scale2(s) : null; }
     if (!g) continue;
     parts.push({ g:g }); w += g[0] + gap;
@@ -108,7 +141,6 @@ function pictogram(k){
 }
 function small(text){ return bitmap(text, SM, 12, 1, 4); }
 function big(text){ return bitmap(text, BG, 24, 2, 8); }
-function large(text){ return bitmap(text, SM, 24, 2, 8, true); }       // czcionka tablicy bocznej 2x (wszystkie polskie litery)
 
 // ---------- treść ----------
 function abbr(n){
@@ -128,7 +160,7 @@ function setContent(line, dest, streets, line2){
   C.l2txt = front && line2 ? String(line2).toUpperCase().trim() : null; if (C.l2txt === "") C.l2txt = null;
   C.neg = !!C.l2txt && /SKR[ÓO]CON/.test(C.l2txt);                    // TRASA SKRÓCONA: cel w negatywie
   var dt = String(dest || "").toUpperCase();
-  C.dest = (front && !C.l2txt) ? large(dt) : small(dt);                // sam tekst (bez dolnego wiersza): ta sama czcionka co na bocznej, powiększona 2x
+  C.dest = (front && !C.l2txt) ? big(dt) : small(dt);                  // sam tekst (bez dolnego wiersza): duża czcionka na całą wysokość
   var tr = !front && streets.length ? "TRASA: " + streets.map(abbr).join("-") : "";
   C.route = tr ? small(tr.toUpperCase()) : null;
   last = null;
@@ -201,7 +233,7 @@ function frame(now){
       if (C.pic) { x1 = BW - 1 - C.pic.w; blit(C.pic, x1, 0, 0, BW, 0); x1 -= 2; }
       if (C.l2txt && C.fitBW !== BW + "|" + x1) { C.line2 = fitStatic(C.l2txt, x1 - x0); C.fitBW = BW + "|" + x1; }
       var two = !!C.line2, yt = C.neg ? 1 : 0;
-      a = blitFront(C.dest, two ? yt : 1, x0, x1, now, speed, C.neg);
+      a = blitFront(C.dest, two ? yt : 0, x0, x1, now, speed, C.neg);
       if (two) b = blitFront(C.line2, C.neg ? 13 : 12, x0, x1, now, speed);
     } else {
       a = blitScroll(C.dest, 0, x0, x1, now, speed);
